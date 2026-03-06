@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gestor de Tareas — Moderno & Minimal (v1.1)</title>
+  <meta name="description"
+    content="App web para gestionar tareas con temporizador, subtareas, etiquetas, filtros y ordenación. Notificaciones locales al finalizar el tiempo." />
+  <link rel="icon"
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='48' fill='%237C93FF'/><path d='M30 52l12 12 28-28' stroke='white' stroke-width='10' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">⏱️</span>
+      <h1>Gestor de Tareas</h1>
+    </div>
+    <div class="header-actions">
+      <button id="darkToggleBtn" class="ghost" title="Alternar modo oscuro/claro">☀️ Modo claro</button>
+      <button id="notifyBtn" class="ghost" title="Activar recordatorios (notificaciones)">🔔 Recordatorios</button>
+      <button id="exportBtn" class="ghost" title="Exportar tareas en JSON" aria-label="Exportar tareas">⬇️
+        Exportar</button>
+      <label class="import-label" title="Importar tareas desde JSON">
+        ⬆️ Importar
+        <input id="importInput" type="file" accept="application/json" hidden />
+      </label>
+      <button id="clearAllBtn" class="danger ghost" title="Borrar todo">🗑️ Limpiar tareas</button>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- Panel de Estadísticas -->
+    <section id="statsPanel" class="stats-panel">
+      <div class="stat-card">
+        <span class="stat-value" id="statTotal">0</span>
+        <span class="stat-label">Total</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-value pending" id="statPending">0</span>
+        <span class="stat-label">Pendientes</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-value done" id="statDone">0</span>
+        <span class="stat-label">Completadas</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-value time" id="statTime">00:00:00</span>
+        <span class="stat-label">Tiempo registrado</span>
+      </div>
+    </section>
+
+    <section class="card new-task">
+      <h2>Nueva tarea</h2>
+      <form id="taskForm" autocomplete="off">
+        <div class="grid grid-4">
+          <div class="field">
+            <label for="title">Título <span class="req">*</span></label>
+            <input id="title" name="title" type="text" placeholder="Ej.: Enviar informe mensual" required />
+          </div>
+          <div class="field">
+            <label for="priority">Prioridad</label>
+            <select id="priority" name="priority">
+              <option value="media" selected>Media</option>
+              <option value="alta">Alta</option>
+              <option value="baja">Baja</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="estimate">Tiempo estimado</label>
+            <div class="time-inputs">
+              <input id="estH" type="number" min="0" max="23" placeholder="hh" aria-label="Horas" />
+              <span>:</span>
+              <input id="estM" type="number" min="0" max="59" placeholder="mm" aria-label="Minutos" />
+              <span>:</span>
+              <input id="estS" type="number" min="0" max="59" placeholder="ss" aria-label="Segundos" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="labels">Etiquetas</label>
+            <input id="labels" type="text" placeholder="ej.: urgente, finanzas" />
+          </div>
+          <div class="field">
+            <label for="dueDate">Fecha de vencimiento</label>
+            <input id="dueDate" type="date" />
+          </div>
+          <div class="field full">
+            <label for="notes">Notas</label>
+            <textarea id="notes" name="notes" rows="2" placeholder="Detalles, enlaces, subtareas…"></textarea>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="submit" class="primary">Agregar</button>
+        </div>
+      </form>
+      <div class="tip small">Sugerencia: para recibir notificaciones cuando el tiempo llegue a 0, pulsa <strong>🔔
+          Recordatorios</strong> y otorga permiso al navegador. En algunos navegadores se requiere HTTPS o localhost.
+      </div>
+    </section>
+
+    <section class="toolbar card">
+      <div class="filters">
+        <button class="chip active" data-filter="todas">Todas</button>
+        <button class="chip" data-filter="pendientes">Pendientes</button>
+        <button class="chip" data-filter="completadas">Completadas</button>
+      </div>
+      <div class="tools-right">
+        <select id="sortSelect" title="Ordenar por">
+          <option value="recientes" selected>Recientes</option>
+          <option value="prioridad">Prioridad</option>
+          <option value="estimadoAsc">Estimado (asc)</option>
+          <option value="restanteAsc">Restante (asc)</option>
+          <option value="tituloAZ">Título (A-Z)</option>
+        </select>
+        <div class="search">
+          <input id="searchInput" type="search" placeholder="Buscar por título o notas…" />
+        </div>
+      </div>
+    </section>
+
+    <section class="lists">
+      <div class="task-list card" id="taskList">
+        <div class="empty" id="emptyState">
+          <p>No hay tareas aún. Agrega la primera ✨</p>
+        </div>
+        <ul id="tasksUl" aria-live="polite"></ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <small>Hecho para flujos modernos · Funciona 100% en tu navegador (sin backend).</small>
+  </footer>
+
+  <template id="taskItemTemplate">
+    <li class="task-item">
+      <div class="left">
+        <input class="toggle" type="checkbox" title="Marcar como completada" />
+        <div class="meta">
+          <div class="title-row">
+            <span class="title"></span>
+            <span class="badge priority" title="Prioridad"></span>
+            <span class="status-badge"></span>
+          </div>
+          <div class="labels"></div>
+          <div class="notes"></div>
+          <div class="due-date"></div>
+          <div class="subtasks">
+            <ul class="subtasks-ul"></ul>
+            <div class="subtask-new">
+              <input type="text" class="subtask-input" placeholder="Nueva subtarea…" />
+              <button class="ghost add-subtask" title="Agregar subtarea">➕</button>
+            </div>
+          </div>
+          <!-- Barra de progreso subtareas -->
+          <div class="subtask-progress" style="display:none">
+            <div class="subtask-progress-bar">
+              <div class="subtask-progress-fill"></div>
+            </div>
+            <span class="subtask-progress-label"></span>
+          </div>
+          <div class="timestamps"></div>
+        </div>
+      </div>
+      <div class="right">
+        <div class="timer" title="Cronómetro de la tarea">
+          <span class="remaining">00:00:00</span>
+        </div>
+        <div class="timer-actions">
+          <button class="ghost start" title="Iniciar/Pausar">▶️</button>
+          <button class="ghost reset" title="Reiniciar">🔄</button>
+        </div>
+        <div class="row-actions">
+          <button class="ghost edit" title="Editar">✏️</button>
+          <button class="ghost delete danger" title="Eliminar">🗑️</button>
+        </div>
+      </div>
+    </li>
+  </template>
+
+  <!-- Modal de Edición -->
+  <dialog id="editModal" aria-labelledby="editModalTitle" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="editModalTitle">✏️ Editar tarea</h2>
+        <button class="ghost modal-close" id="editModalClose" title="Cerrar" aria-label="Cerrar modal">✕</button>
+      </div>
+      <form id="editForm" autocomplete="off">
+        <input type="hidden" id="editId" />
+        <div class="grid grid-4">
+          <div class="field">
+            <label for="editTitle">Título <span class="req">*</span></label>
+            <input id="editTitle" type="text" placeholder="Título de la tarea" required />
+          </div>
+          <div class="field">
+            <label for="editPriority">Prioridad</label>
+            <select id="editPriority">
+              <option value="alta">Alta</option>
+              <option value="media" selected>Media</option>
+              <option value="baja">Baja</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Tiempo estimado</label>
+            <div class="time-inputs">
+              <input id="editEstH" type="number" min="0" max="23" placeholder="hh" aria-label="Horas" />
+              <span>:</span>
+              <input id="editEstM" type="number" min="0" max="59" placeholder="mm" aria-label="Minutos" />
+              <span>:</span>
+              <input id="editEstS" type="number" min="0" max="59" placeholder="ss" aria-label="Segundos" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="editLabels">Etiquetas</label>
+            <input id="editLabels" type="text" placeholder="ej.: urgente, finanzas" />
+          </div>
+          <div class="field">
+            <label for="editDueDate">Fecha de vencimiento</label>
+            <input id="editDueDate" type="date" />
+          </div>
+          <div class="field full">
+            <label for="editNotes">Notas</label>
+            <textarea id="editNotes" rows="3" placeholder="Detalles, enlaces…"></textarea>
+          </div>
+          <!-- Subtareas en el modal -->
+          <div class="field full">
+            <label>Subtareas</label>
+            <div class="modal-subtasks">
+              <ul id="editSubtasksList" class="modal-subtasks-ul"></ul>
+              <div class="modal-subtask-new">
+                <input id="editSubtaskInput" type="text" placeholder="Nueva subtarea…" />
+                <button type="button" class="ghost" id="editSubtaskAddBtn" title="Agregar subtarea">➕ Agregar</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="ghost" id="editModalCancel">Cancelar</button>
+          <button type="submit" class="primary">💾 Guardar cambios</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+
+</html>
